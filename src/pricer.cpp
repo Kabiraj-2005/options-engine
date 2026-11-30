@@ -165,25 +165,36 @@ PriceResult monte_carlo_call_mt(double S , double K , double T , double r , doub
     double total_delta_sum = 0.0 ;
 
 
+    try{
     for(int t = 0 ; t < n_threads ; t++){
-       long long my_paths = base ; 
-        // this thread's path count plus leftover if t is the last thread. 
-          
+       long long my_paths = base ;
+        // this thread's path count plus leftover if t is the last thread.
+
         if(t == n_threads-1){
-            my_paths = my_paths + rem ;  
+            my_paths = my_paths + rem ;
         }
 
         unsigned seed = base_seed + t ;
 
-  threads.emplace_back([&, t, my_paths, seed]() { 
-                         //lambda 
+  threads.emplace_back([&, t, my_paths, seed]() {
+                         //lambda
 
-        sums[t] = simulate_chunk(S, K, T, r, v, my_paths, seed , is_put , antithetic); 
+        sums[t] = simulate_chunk(S, K, T, r, v, my_paths, seed , is_put , antithetic);
 
 
          }
 
           );
+    }
+    }catch(...){
+        // A thread failed to start (std::system_error, e.g. the OS ran out of
+        // threads). The threads that did start must still be joined: destroying
+        // a joinable std::thread calls std::terminate and crashes the program.
+        // After joining, pass the error up so main prints it and exits cleanly.
+        for(auto& th : threads){
+            if(th.joinable()) th.join();
+        }
+        throw;
     }
 
     for(auto& th : threads){
