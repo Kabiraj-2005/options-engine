@@ -103,6 +103,7 @@ function checkParams(p) {
     if (!p || typeof p !== 'object') return 'params missing';
     if (p.type !== 'call' && p.type !== 'put') return 'type must be "call" or "put"';
     if (p.method !== 'mc' && p.method !== 'bs') return 'method must be "mc" or "bs"';
+    if (p.vr !== undefined && p.vr !== 'none' && p.vr !== 'antithetic') return 'vr must be "none" or "antithetic"';
     if (!isNum(p.S) || p.S <= 0) return 'S must be a number above 0';
     if (!isNum(p.K) || p.K <= 0) return 'K must be a number above 0';
     if (!isNum(p.T) || p.T <= 0) return 'T must be a number above 0';
@@ -122,6 +123,7 @@ function toArgs(p, seed, threads) {
                   '--S', String(p.S), '--K', String(p.K), '--T', String(p.T),
                   '--r', String(p.r), '--v', String(p.v)];
     if (p.method === 'mc') args.push('--paths', String(p.n), '--seed', String(seed));
+    if (p.method === 'mc' && p.vr === 'antithetic') args.push('--antithetic');
     if (p.type === 'put') args.push('--put');
     return args;
 }
@@ -164,7 +166,8 @@ function createJob(params, user) {
         submittedBy: user.name,
         submittedByUser: user.username,
         params: { type: params.type, method: params.method, S: params.S, K: params.K,
-                  T: params.T, r: params.r, v: params.v, n: params.n },
+                  T: params.T, r: params.r, v: params.v, n: params.n,
+                  vr: params.method === 'mc' && params.vr === 'antithetic' ? 'antithetic' : 'none' },
         seed: params.method === 'mc' ? number : null,
         threads: settings.threads,
         result: null,

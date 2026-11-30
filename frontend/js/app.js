@@ -115,6 +115,7 @@
   var F = ['S', 'K', 'T', 'r', 'v', 'n'];
   function readParams() {
     var p = { type: state.type, method: $('method').value };
+    p.vr = p.method === 'mc' ? $('vr').value : 'none';
     F.forEach(function (k) { p[k] = parseFloat($(k).value); });
     p.n = Math.round(p.n);
     return p;
@@ -148,10 +149,13 @@
     $('pvPrice').textContent = fmt.p(price);
     $('pvDelta').textContent = fmt.p(delta);
     $('pvMoney').textContent = fmt.p(p.S / p.K, 3);
-    $('pvTime').textContent = p.method === 'bs' ? 'instant' : fmt.ms(OE.estimateMs(p.n));
-    // 95% error bar: 1.96 x (payoff sd / sqrt n), sd from a quick browser estimate.
-    var sd = p.method === 'bs' ? 0 : OE.payoffSd(p.type, p.S, p.K, p.T, p.r, p.v);
-    $('pvErr').textContent = p.method === 'bs' ? 'exact' : '±' + fmt.p(1.96 * sd / Math.sqrt(p.n), 4);
+    $('vr').disabled = p.method === 'bs';
+    $('pvTime').textContent = p.method === 'bs' ? 'instant' : fmt.ms(OE.estimateMs(p.n, p.vr));
+    // 95% error bar: 1.96 x (sample sd / sqrt(samples)), sd from a quick
+    // browser estimate. With antithetic variates a sample is a pair of paths.
+    var anti = p.vr === 'antithetic';
+    var sd = p.method === 'bs' ? 0 : OE.payoffSd(p.type, p.S, p.K, p.T, p.r, p.v, anti);
+    $('pvErr').textContent = p.method === 'bs' ? 'exact' : '±' + fmt.p(1.96 * sd / Math.sqrt(OE.samples(p.n, p.vr)), 4);
     $('pvThreads').textContent = OE.config.engine.threads + ' threads';
     drawPayoff(p, price);
   }
@@ -182,6 +186,7 @@
 
   F.forEach(function (k) { $(k).addEventListener('input', renderPreview); });
   $('method').addEventListener('change', renderPreview);
+  $('vr').addEventListener('change', renderPreview);
   document.querySelectorAll('.seg button').forEach(function (b) {
     b.addEventListener('click', function () {
       state.type = b.dataset.type;
@@ -196,6 +201,7 @@
     var ref = { S: 1400, K: 1500, T: 0.25, r: 0.06, v: 0.30, n: 1000000 };
     F.forEach(function (k) { $(k).value = ref[k]; });
     $('method').value = 'mc';
+    $('vr').value = 'none';
     document.querySelector('.seg button[data-type="call"]').click();
   });
 
@@ -236,7 +242,7 @@
       return '<tr data-id="' + j.id + '">' +
         '<td><b>' + j.id + '</b><span class="sub">' + escapeHtml(j.submittedBy) + ', ' + new Date(j.submittedAt).toLocaleTimeString() + '</span></td>' +
         '<td>' + statusPill(j) + '</td>' +
-        '<td>' + contractLabel(p) + '<span class="sub">r=' + p.r + ', v=' + p.v + (p.method === 'bs' ? ', Black-Scholes' : '') + '</span></td>' +
+        '<td>' + contractLabel(p) + '<span class="sub">r=' + p.r + ', v=' + p.v + (p.method === 'bs' ? ', Black-Scholes' : '') + (p.vr === 'antithetic' ? ', antithetic' : '') + '</span></td>' +
         '<td class="num">' + (p.method === 'bs' ? '—' : fmt.int(p.n)) + '</td>' +
         '<td class="num">' + (r ? fmt.p(r.price) : '—') + '</td>' +
         '<td class="num">' + (r ? (r.stderr ? fmt.p(1.96 * r.stderr) : '0') : '—') + '</td>' +
@@ -301,6 +307,8 @@
       html += '<dl>' +
         '<dt>Delta</dt><dd>' + fmt.p(r.delta) + '</dd>' +
         '<dt>Paths</dt><dd>' + (r.paths ? fmt.int(r.paths) : '—') + '</dd>' +
+        (p.method === 'mc' ? '<dt>Variance reduction</dt><dd>' + (p.vr === 'antithetic' ? 'Antithetic (' + fmt.int(r.paths / 2) + ' pairs)' : 'None') + '</dd>' : '') +
+        (j.seed ? '<dt>Seed</dt><dd>' + j.seed + '</dd>' : '') +
         '<dt>Threads</dt><dd>' + r.threads + '</dd>' +
         '<dt>Run time</dt><dd>' + fmt.ms(r.elapsedMs) + '</dd>' +
         (r.estimatedEngineMs !== undefined ? '<dt>C++ engine, estimated</dt><dd>' + fmt.ms(r.estimatedEngineMs) + '</dd>' : '') +
@@ -310,13 +318,13 @@
     } else if (j.status === 'failed') {
       html += '<p style="margin-top:18px;color:var(--paper-2)">' + escapeHtml(j.error || 'The engine did not return a result.') + '</p>';
     } else {
-      html += '<p style="margin-top:18px;color:var(--mute)">Waiting on the engine. Estimated ' + fmt.ms(OE.estimateMs(p.n)) + ' once it starts.</p>';
+      html += '<p style="margin-top:18px;color:var(--mute)">Waiting on the engine. Estimated ' + fmt.ms(p.method === 'bs' ? 0 : OE.estimateMs(p.n, p.vr)) + ' once it starts.</p>';
     }
     $('drawerBody').innerHTML = html;
   }
 
   /* ---------- dashboard ---------- */
-  // Typical error (RMSE over 50 seeds) from scripts/convergence.sh, BENCHMARKS.md.
+  // Typical error (RMSE over 50 seeds) from scripts/convergence.sh, docs/BENCHMARKS.md.
   var BENCH = [ { n: 1e6, err: 0.1084 }, { n: 1e7, err: 0.0379 } ];
   // Official medians, HP Pavilion (i3-6100U, 2 cores / 4 threads), 10M paths,
   // commit 77419a1, before the standard error and delta were added.
@@ -325,7 +333,7 @@
     { label: '2 threads', ms: 342.396 },
     { label: '4 threads', ms: 234.451 },
     { label: '+ SIMD', ms: null },
-    { label: '+ Variance reduction', ms: null }
+    { label: '+ Antithetic', ms: null }      // built; Pavilion timing still to do
   ];
 
   function renderDash() {

@@ -109,7 +109,7 @@
             <label for="vr">Variance reduction</label>
             <select id="vr" name="vr">
               <option value="none">None</option>
-              <option value="antithetic" disabled>Antithetic variates (planned)</option>
+              <option value="antithetic">Antithetic variates (z and −z in pairs)</option>
               <option value="control" disabled>Control variates (planned)</option>
               <option value="sobol" disabled>Sobol sampling (planned)</option>
             </select>
@@ -134,7 +134,7 @@
           <dt>95% error bar at n</dt><dd id="pvErr">±0.21</dd>
         </dl>
         <div class="note">
-          Timing assumes <b id="pvThreads">4 threads</b> at about <b>94 ns per path per thread</b>, calibrated to the official benchmark (10M paths in 234 ms on 4 threads, HP Pavilion). The error bar is 1.96 standard errors, from a quick 40,000-path variance estimate run in the browser.
+          Timing assumes <b id="pvThreads">4 threads</b> at about <b>94 ns per path per thread</b>, calibrated to the official benchmark (10M paths in 234 ms on 4 threads, HP Pavilion). The error bar is 1.96 standard errors, from a quick 40,000-sample variance estimate run in the browser. With antithetic variates the time estimate is scaled by 0.55 (measured on the development MacBook, not yet on the Pavilion).
         </div>
       </aside>
     </div>

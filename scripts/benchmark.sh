@@ -4,6 +4,7 @@
 # results/benchmark-<commit>.txt. Official numbers: HP Pavilion (Linux) only.
 #
 # Usage (from anywhere): scripts/benchmark.sh
+#        ANTITHETIC=1 scripts/benchmark.sh   (with antithetic variates)
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,6 +12,10 @@ cd "$(dirname "$0")/.."
 THREADS="1 2 4 8"
 RUNS=7
 EXACT=52.6884
+ANTITHETIC=${ANTITHETIC:-0}
+extra=()
+suffix=""
+if [ "$ANTITHETIC" = "1" ]; then extra=(--antithetic); suffix="-antithetic"; fi
 
 g++ -std=c++17 -O2 -pthread src/pricer.cpp -o pricer
 
@@ -20,7 +25,7 @@ if [ -n "$(git status --porcelain -- src/pricer.cpp)" ]; then
 fi
 
 mkdir -p results
-out="results/benchmark-${commit}.txt"
+out="results/benchmark-${commit}${suffix}.txt"
 
 # Prints the median of the numbers given as arguments.
 median() {
@@ -40,6 +45,7 @@ median() {
     fi
     echo "Build:   g++ -std=c++17 -O2 -pthread"
     echo "Runs:    ${RUNS} per thread count, median reported"
+    echo "Antithetic variates: $([ "$ANTITHETIC" = "1" ] && echo on || echo off)"
     echo
 
     base_median=""
@@ -48,7 +54,7 @@ median() {
         times=()
         price=""
         for _ in $(seq "$RUNS"); do
-            line=$(./pricer "$t" --bench)
+            line=$(./pricer "$t" --bench ${extra[@]+"${extra[@]}"})
             # line looks like: threads=4 price=52.6983 std_err=0.0343 time_ms=241.447
             times+=("$(echo "$line" | sed -E 's/.*time_ms=([0-9.]+).*/\1/')")
             price=$(echo "$line" | sed -E 's/.*price=([0-9.]+).*/\1/')

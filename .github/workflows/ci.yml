@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build the engine (warnings are errors)
+        run: make CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -Werror -pthread"
+
+      - name: Smoke test
+        run: ./pricer 4 --S 100 --K 105 --T 1 --r 0.05 --v 0.2 --paths 1000000
+
+      - name: Engine and backend tests
+        run: node --test tests/

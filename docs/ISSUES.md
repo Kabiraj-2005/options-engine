@@ -1,5 +1,7 @@
 # Issues
 
+<sub>[← README](../README.md) · [Setup](SETUP.md) · [Interface](INTERFACE.md) · [Benchmarks](BENCHMARKS.md) · [Testing](TESTING.md) · [SRS](SRS.md) · [Report](REPORT.md) · [Demo](DEMO.md) · [Roadmap](ROADMAP.md) · [Progress](PROGRESS.md) · **Issues**</sub>
+
 Known problems and open questions. Add a dated entry when something is
 found; move it to "Resolved" when the fix is merged and the affected doc
 is updated.
@@ -22,6 +24,12 @@ Possible causes if C++ really is slower (not yet measured):
 - `std::mt19937` is not the fastest generator.
 - Drift and volatility terms are written inside the loop (the compiler may
   already hoist them).
+
+**New evidence (30 Nov 2026, Mac only).** Antithetic variates draw one
+normal per pair of paths but still compute one `exp` per path, and they cut
+the run time to about 0.53x (see `BENCHMARKS.md`). So drawing the normal
+numbers is likely most of the cost of a path. This still has to be
+confirmed with `perf stat` on the Pavilion.
 
 **What to do** (in this order, see `ROADMAP.md`): run JS and C++ on the
 Pavilion, profile with `perf stat`, and only then replace the RNG if the

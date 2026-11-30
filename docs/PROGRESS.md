@@ -1,5 +1,7 @@
 # Progress Log
 
+<sub>[← README](../README.md) · [Setup](SETUP.md) · [Interface](INTERFACE.md) · [Benchmarks](BENCHMARKS.md) · [Testing](TESTING.md) · [SRS](SRS.md) · [Report](REPORT.md) · [Demo](DEMO.md) · [Roadmap](ROADMAP.md) · **Progress** · [Issues](ISSUES.md)</sub>
+
 ## Done
 
 - **Project selected and bid submitted.** Options Pricing and Risk
@@ -80,15 +82,30 @@
   cancelled (the engine process is stopped), and Ctrl+C stops a running
   engine too. `isfinite` is now `std::isfinite`. Tested through the API and
   in a headless browser.
+- **Antithetic variates (30 Nov 2026).** `--antithetic` makes each random
+  draw `z` simulate two paths, `z` and `-z`, and counts their average payoff
+  as one sample, so the standard error stays honest. Default (non-antithetic)
+  output is unchanged bit for bit. 50-seed RMSE drops from 0.1084 to 0.0903
+  at 1M paths and from 0.0379 to 0.0328 at 10M; the variance falls 4.6x for
+  the reference put and 25.8x for a deep in-the-money call, and runs take
+  about half the time on the Mac (half as many random numbers). Wired through
+  the backend (`vr: "antithetic"`) and the pricing form. See `BENCHMARKS.md`.
+- **Tests, CI and submission docs (30 Nov 2026).** 30 automated tests
+  (`node --test tests/`) cover the engine's maths, input checking and output
+  formats and the backend's sign-in, roles, jobs, cancelling, settings and
+  file serving. GitHub Actions builds and tests on Linux and macOS for every
+  push. Added `Makefile`, `TESTING.md`, `DEMO.md`, `SRS.md`, `REPORT.md`; the
+  docs moved into `docs/`.
 - **Mac per-path claim withdrawn (4 Nov 2026).** The old "~92 ns/path on the
   Mac, similar to Linux" figure matches a build without `-O2` (the VS Code
   run button), so it is no longer used as validation.
 
 ## Next
 
-See `ROADMAP.md`. In short: compare JS and C++ on the same Linux machine,
-profile with `perf stat`, replace the normal/RNG generation if the profile
-supports it, measure `-O3 -march=native`, then time-limited AVX2 SIMD.
+See `ROADMAP.md`. In short: re-time on the Pavilion (with and without
+antithetic variates), compare JS and C++ on the same Linux machine, profile
+with `perf stat`, replace the normal/RNG generation if the profile supports
+it, measure `-O3 -march=native`, then time-limited AVX2 SIMD.
 
 ## Dev setup
 

@@ -58,32 +58,60 @@ class ChunkResult{
     double sum_delta ;  // sum over paths of d(payoff)/dS, before discounting
 };
 
-ChunkResult  simulate_chunk(double S , double K ,double T, double r , double v , long long n_paths , unsigned seed , bool is_put ){
-std::mt19937 rng(seed);
-std::normal_distribution<double> norm(0.0 , 1.0);
-double sum = 0.0;
-double sum_sq = 0.0;
-double sum_delta = 0.0;
-double payoff = 0.0 ;
-
-
-for(long long  i = 0 ; i < n_paths ; i++){
-double z = norm(rng);
-double growth = std::exp((r-0.5*v*v)*T+v*std::sqrt(T)*z);   // ST / S
+// One simulated path for the normal draw z. Returns the payoff at expiry and
+// puts the path's pathwise delta (before discounting) into path_delta.
+inline double one_path(double S , double K , double drift , double vol , double z , bool is_put , double& path_delta){
+double growth = std::exp(drift + vol*z);   // ST / S
 double ST = S*growth;
 
 // Pathwise delta: ST = S*growth, so moving S by 1 moves ST by growth.
 // A call's payoff then moves by growth if it finished above K (else 0);
 // a put's moves by -growth if it finished below K (else 0).
 if(is_put){
-     payoff = std::max(K-ST, 0.0) ;
-     if(ST < K){ sum_delta = sum_delta - growth; }
-}else{
- payoff = std::max(ST-K , 0.0) ;
-     if(ST > K){ sum_delta = sum_delta + growth; }
+     path_delta = (ST < K) ? -growth : 0.0 ;
+     return std::max(K-ST, 0.0) ;
 }
+path_delta = (ST > K) ? growth : 0.0 ;
+return std::max(ST-K , 0.0) ;
+}
+
+// Simulates n_samples samples with its own random generator.
+//   antithetic = false: one sample = one path, from a fresh draw z.
+//   antithetic = true:  one sample = a PAIR of paths, one from z and its
+//                       mirror image from -z, and the sample is the average
+//                       of the two payoffs. When z gives a high share price,
+//                       -z gives a low one, so the errors of the two paths
+//                       largely cancel and the pair average varies less than
+//                       a single path does. Same random numbers, two paths.
+// The sums are over samples, so the standard error that finish() computes
+// from them is honest in both modes (the two paths of a pair are not
+// independent, so they must not be counted as two separate samples).
+ChunkResult  simulate_chunk(double S , double K ,double T, double r , double v , long long n_samples , unsigned seed , bool is_put , bool antithetic){
+std::mt19937 rng(seed);
+std::normal_distribution<double> norm(0.0 , 1.0);
+double sum = 0.0;
+double sum_sq = 0.0;
+double sum_delta = 0.0;
+double payoff = 0.0 ;
+double delta = 0.0 ;
+
+const double drift = (r-0.5*v*v)*T;    // the same for every path, so worked out once
+const double vol = v*std::sqrt(T);
+
+for(long long  i = 0 ; i < n_samples ; i++){
+double z = norm(rng);
+payoff = one_path(S, K, drift, vol, z, is_put, delta);
+
+if(antithetic){
+    double mirror_delta = 0.0;
+    double mirror_payoff = one_path(S, K, drift, vol, -z, is_put, mirror_delta);
+    payoff = 0.5*(payoff + mirror_payoff);
+    delta = 0.5*(delta + mirror_delta);
+}
+
 sum = sum + payoff ;
 sum_sq = sum_sq + (payoff*payoff);
+sum_delta = sum_delta + delta ;
 
 }
 ChunkResult result ;
@@ -115,15 +143,16 @@ PriceResult finish(double total_sum, double total_sq_sum, double total_delta_sum
     return result;
 }
 
-PriceResult monte_carlo_call(double S , double K , double T , double r, double v , long long  n , unsigned seed, bool is_put){
+// n is the number of samples: paths, or pairs of paths with antithetic.
+PriceResult monte_carlo_call(double S , double K , double T , double r, double v , long long  n , unsigned seed, bool is_put, bool antithetic){
 
-    ChunkResult chunk = simulate_chunk(S,K,T,r,v,n,seed,is_put) ;
+    ChunkResult chunk = simulate_chunk(S,K,T,r,v,n,seed,is_put,antithetic) ;
     return finish(chunk.sum, chunk.sum_sq, chunk.sum_delta, n, r, T);
 
 
 }
 
-PriceResult monte_carlo_call_mt(double S , double K , double T , double r , double v , long long n , int n_threads , unsigned base_seed , bool is_put){
+PriceResult monte_carlo_call_mt(double S , double K , double T , double r , double v , long long n , int n_threads , unsigned base_seed , bool is_put , bool antithetic){
 
     std::vector<std::thread> threads ;
     std::vector<ChunkResult> sums(n_threads) ; 
@@ -149,7 +178,7 @@ PriceResult monte_carlo_call_mt(double S , double K , double T , double r , doub
   threads.emplace_back([&, t, my_paths, seed]() { 
                          //lambda 
 
-        sums[t] = simulate_chunk(S, K, T, r, v, my_paths, seed , is_put); 
+        sums[t] = simulate_chunk(S, K, T, r, v, my_paths, seed , is_put , antithetic); 
 
 
          }
@@ -211,7 +240,8 @@ bool parse_decimal(const std::string& arg ,  double& out){
 
 void print_usage(const char* prog){
 std::cerr << "usage: " << prog << " <threads> [--bench] [--seed N] [--paths N]\n"
-          << "       [--S X] [--K X] [--T X] [--r X] [--v X] [--put] [--json]\n"
+          << "       [--S X] [--K X] [--T X] [--r X] [--v X] [--put] [--antithetic]\n"
+          << "       [--json] [--exact]\n"
           << "  <threads>   number of threads, whole number >= 1\n"
           << "  --bench     run only the multithreaded pricer and print one line:\n"
           << "              threads=N price=P std_err=E time_ms=T\n"
@@ -223,9 +253,13 @@ std::cerr << "usage: " << prog << " <threads> [--bench] [--seed N] [--paths N]\n
           << "  --r X       risk-free interest rate, e.g. 0.06 for 6%; may be 0 or negative (default 0.06)\n"
           << "  --v X       volatility, e.g. 0.30 for 30%, above 0 (default 0.30)\n"
           << "  --put       price a put instead of a call\n"
+          << "  --antithetic  variance reduction: each random draw z also simulates the\n"
+          << "              mirror path -z; needs --paths 2 or more (an odd count is\n"
+          << "              rounded down to an even one)\n"
           << "  --json      run only the multithreaded pricer and print one JSON line:\n"
           << "              {\"price\":..,\"stderr\":..,\"ci95\":[lo,hi],\"delta\":..,\"reference\":..,\n"
-          << "               \"referenceDelta\":..,\"elapsedMs\":..,\"paths\":..,\"threads\":..}\n"
+          << "               \"referenceDelta\":..,\"elapsedMs\":..,\"paths\":..,\"threads\":..,\n"
+          << "               \"antithetic\":true|false}\n"
           << "  --exact     no simulation: print the Black-Scholes price and delta as one\n"
           << "              JSON line in the same format (stderr 0, paths 0)" << std::endl;
 }
@@ -242,6 +276,7 @@ bool bench = false;
 bool json = false ;
 bool exact = false ;
 bool is_put = false ;
+bool antithetic = false ;
 unsigned seed = 42;
 long long n = 10000000;
 
@@ -258,11 +293,9 @@ for(int i = 2 ; i < argc ; i++){
     }else if(opt == "--exact"){
         exact = true;
     }else if(opt == "--put"){
-
         is_put = true;
-
-
-
+    }else if(opt == "--antithetic"){
+        antithetic = true;
     }else if(opt == "--seed" && i + 1 < argc
              && parse_whole(argv[i+1], std::numeric_limits<unsigned>::max(), value)){
         seed = (unsigned)value;
@@ -293,6 +326,15 @@ for(int i = 2 ; i < argc ; i++){
     }
 }
 
+// Samples to simulate. With antithetic variates one sample is a pair of
+// paths, so n paths make n/2 samples (an odd path count is rounded down).
+long long n_samples = antithetic ? n / 2 : n;
+if(n_samples < 1){
+    print_usage(argv[0]);          // --antithetic with --paths 1
+    return 1;
+}
+long long paths_used = antithetic ? 2 * n_samples : n;
+
 
 try{
    if(exact){
@@ -314,12 +356,13 @@ try{
               << ",\"elapsedMs\":"       << std::setprecision(3) << elapsed.count()
               << ",\"paths\":0"
               << ",\"threads\":1"
+              << ",\"antithetic\":false"
               << "}" << std::endl;
     return 0;
    }
    if(json){
     auto start = std::chrono::steady_clock::now();
-    PriceResult mt = monte_carlo_call_mt(S,K,T,r,v,n,n_threads,seed,is_put);
+    PriceResult mt = monte_carlo_call_mt(S,K,T,r,v,n_samples,n_threads,seed,is_put,antithetic);
     auto end = std::chrono::steady_clock::now();
         std::chrono::duration<double, std::milli> elapsed = end - start ;
     
@@ -338,14 +381,15 @@ try{
               << ",\"reference\":"  << exact_price
               << ",\"referenceDelta\":" << black_scholes_delta(S,K,T,r,v,is_put)
               << ",\"elapsedMs\":"  << std::setprecision(3) << elapsed.count()
-              << ",\"paths\":"      << n
+              << ",\"paths\":"      << paths_used
               << ",\"threads\":"    << n_threads
+              << ",\"antithetic\":" << (antithetic ? "true" : "false")
               << "}" << std::endl;
     return 0;
    }
     if(bench){
         auto start = std::chrono::steady_clock::now();
-        PriceResult mt = monte_carlo_call_mt(S,K,T,r,v,n,n_threads,seed,is_put);
+        PriceResult mt = monte_carlo_call_mt(S,K,T,r,v,n_samples,n_threads,seed,is_put,antithetic);
         auto end = std::chrono::steady_clock::now();
         std::chrono::duration<double, std::milli> elapsed = end - start ;
 
@@ -360,11 +404,11 @@ try{
     double bs_price = black_scholes(S,K,T,r,v,is_put);
 
     auto start_st = std::chrono::steady_clock::now();
-    PriceResult st_price = monte_carlo_call(S,K,T,r,v,n,seed,is_put);
+    PriceResult st_price = monte_carlo_call(S,K,T,r,v,n_samples,seed,is_put,antithetic);
     auto end_st = std::chrono::steady_clock::now();
 
     auto start_mt = std::chrono::steady_clock::now();
-    PriceResult mt_price = monte_carlo_call_mt(S,K,T,r,v,n,n_threads,seed,is_put);
+    PriceResult mt_price = monte_carlo_call_mt(S,K,T,r,v,n_samples,n_threads,seed,is_put,antithetic);
     auto end_mt = std::chrono::steady_clock::now();
 
     std::chrono::duration<double, std::milli> elapsed_st = end_st - start_st ;
@@ -375,7 +419,9 @@ try{
     double high = mt_price.price + 1.96 * mt_price.std_err;
 
     std::cout << std::fixed
-              << "Paths: " << n << "   Base seed: " << seed << "\n"
+              << "Paths: " << paths_used << "   Base seed: " << seed
+              << (antithetic ? "   Antithetic variates: on (" : "")
+              << (antithetic ? std::to_string(n_samples) + " pairs)" : "") << "\n"
               << "Black-Scholes price (exact):      " << std::setprecision(4) << bs_price << "\n"
               << "Monte Carlo, single-threaded:     " << st_price.price << " +/- " << st_price.std_err
               << "   time " << std::setprecision(3) << elapsed_st.count() << " ms\n"

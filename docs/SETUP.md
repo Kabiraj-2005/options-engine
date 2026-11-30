@@ -1,5 +1,7 @@
 # Setting up options-engine on your computer
 
+<sub>[← README](../README.md) · **Setup** · [Interface](INTERFACE.md) · [Benchmarks](BENCHMARKS.md) · [Testing](TESTING.md) · [SRS](SRS.md) · [Report](REPORT.md) · [Demo](DEMO.md) · [Roadmap](ROADMAP.md) · [Progress](PROGRESS.md) · [Issues](ISSUES.md)</sub>
+
 This guide takes you from nothing to the platform running in your browser.
 It takes about 15 minutes the first time. Everything runs on your own
 computer; nothing is deployed anywhere.
@@ -17,8 +19,8 @@ your browser  →  http://localhost:10241/app.html
 
 ## 1. Get access to the repository
 
-The repository is private. Send Utpal your GitHub username; he adds you
-under Settings → Collaborators on
+The repository is private. Send the repository owner your GitHub username;
+they add you under Settings → Collaborators on
 https://github.com/Kabiraj-2005/options-engine, and you accept the invite
 from the email GitHub sends you.
 
@@ -103,6 +105,17 @@ No output means it worked. Check it:
 You should see one line starting with `{"price":52.` (the exact numbers
 vary slightly).
 
+If you have `make` (it comes with the compiler on macOS and Linux), `make`
+runs the same build command, and `make test` builds and then runs all 30
+automated tests:
+
+```
+make test
+```
+
+The last lines should say `pass 30` and `fail 0`. Details in
+`docs/TESTING.md`.
+
 
 ## 5. Start the server
 
@@ -171,14 +184,20 @@ Typing the `< >` is not needed; they only mark what to fill in.
    52.69, with delta close to 0.388.
 2. Switch to Put and submit. The result should be close to 130.36.
 3. Choose the Black-Scholes method: the answer is exact and instant.
-4. Submit 100 million paths, then cancel it from the job queue while it is
+4. Back to Monte Carlo, put, and set Variance reduction to "Antithetic
+   variates": the error bar in the preview and in the result shrinks
+   (about ±0.13 instead of ±0.27 at 1 million paths).
+5. Submit 100 million paths, then cancel it from the job queue while it is
    running.
-5. Sign out, sign in as your risk account: you can see everything but
+6. Sign out, sign in as your risk account: you can see everything but
    cannot submit.
-6. Sign in as your admin account: open the admin page and change the
+7. Sign in as your admin account: open the admin page and change the
    engine threads.
-7. Stop the server (Ctrl+C), start it again: the job history is still
+8. Stop the server (Ctrl+C), start it again: the job history is still
    there.
+
+A full five-minute walkthrough for presenting the project is in
+`docs/DEMO.md`.
 
 
 ## 8. Getting the latest version later

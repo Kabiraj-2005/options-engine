@@ -1,95 +1,275 @@
+<div align="center">
+
 # options-engine
 
-Monte Carlo options pricing engine in C++ (UCS503 project). It prices
-European calls and puts with the Black-Scholes formula (exact answer) and
-with Monte Carlo simulation split across threads, and reports the standard
-error and delta. A small Node.js backend runs the engine for the web
-platform in `frontend/`.
+### Ten million futures. One price.
 
-## Quick start (the whole platform)
+A multithreaded **Monte Carlo options pricing engine** in C++, validated against
+the exact Black-Scholes formula, inside a complete web platform with a job
+queue, sign-in, roles and dashboards.
 
-```
-g++ -std=c++17 -O2 -pthread src/pricer.cpp -o pricer
-node backend/server.js
-```
+![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?logo=nodedotjs&logoColor=white)
+![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
+![Tests](https://img.shields.io/badge/tests-30%20passing-brightgreen)
+![Platforms](https://img.shields.io/badge/CI-Linux%20%7C%20macOS-lightgrey)
 
-Then open `http://localhost:10241/app.html` and sign in. Each team member
-has three accounts, one per role: `<name>.analyst`, `<name>.risk` and
-`<name>.admin` (`<name>` is `utpal`, `harsh`, `aryan` or `arya`). The
-passwords are sent to each person privately and are never in git: the
-repository only holds their one-way hashes, in `backend/seed-users.json`,
-and the server adds any missing team account to your computer when it
-starts. Extra local accounts: `node backend/users.js add ...`. Job history,
-settings and accounts are saved in `data/` (not in git), so they survive a
-restart. Stop the server with Ctrl+C. Full first-time guide: `SETUP.md`.
+*UCS503 Software Engineering Lab · Thapar Institute · Batch 3Q12, Semester 5, 2026–27*
 
-Needs `g++` and Node.js (no npm packages). Details in `INTERFACE.md`.
+[Quick start](#quick-start) · [Results](#results) · [How it works](#how-it-works) · [Engine CLI](#the-engine-on-its-own) · [Testing](#testing) · [Docs](#documentation)
 
-## Build
+</div>
 
-```
-g++ -std=c++17 -O2 -pthread src/pricer.cpp -o pricer
-```
+---
 
-Always build with `-O2`. Builds without it (for example the VS Code
-Code Runner button) were measured at roughly 2.3–3.3x slower on the Mac,
-and their timings are not valid.
+## Highlights
 
-## Run
+| | |
+|---|---|
+| ⚡ **Fast** | 10 million paths in **234 ms** on a 2-core / 4-thread laptop: **2.91x** faster than one thread |
+| 🎯 **Correct** | every price checked against exact Black-Scholes (**52.6884**); 50-seed error **0.1084** vs. theory 0.108 |
+| 📏 **Honest** | every price comes with its standard error, 95% interval and delta, and the error bar matches the real spread of results |
+| 🪞 **Efficient** | antithetic variates cut variance up to **25.8x** at equal paths, and run in about half the time |
+| 🔐 **Secure** | scrypt-hashed passwords, server-side role checks, no shell anywhere near user input |
+| 🧪 **Tested** | 30 automated tests for the engine and the API, run in CI on Linux and macOS |
+| 📦 **Zero dependencies** | `g++` and `node`. Nothing to `npm install` |
 
-```
-./pricer <threads> [--bench] [--seed N] [--paths N]
-         [--S X] [--K X] [--T X] [--r X] [--v X] [--put] [--json] [--exact]
-```
+## Quick start
 
-- `<threads>`: number of threads, a whole number of 1 or more (required).
-- `--bench`: run only the multithreaded pricer and print one line,
-  e.g. `threads=4 price=52.6983 std_err=0.0343 time_ms=241.447`.
-- `--seed N`: base seed, a whole number of 0 or more (default 42). Thread
-  `t` uses seed `N + t`.
-- `--paths N`: number of paths, a whole number of 1 or more
-  (default 10,000,000).
-- `--S X`, `--K X`, `--T X`, `--v X`: share price, strike, years to
-  expiry and volatility, each a decimal above 0 (defaults 1400, 1500, 0.25,
-  0.30).
-- `--r X`: risk-free rate, a decimal that may be 0 or negative
-  (default 0.06).
-- `--put`: price a put instead of a call.
-- `--json`: run only the multithreaded pricer and print one JSON line
-  (price, standard error, 95% interval, delta, exact reference price and
-  delta, time, paths, threads) for the backend. Format in `INTERFACE.md`.
-- `--exact`: no simulation; print the Black-Scholes price and delta in the
-  same JSON format.
+You need **g++** (or clang) and **Node.js 18+**.
 
-Example (a textbook contract, exact price 8.0214):
-
-```
-./pricer 4 --S 100 --K 105 --T 1 --r 0.05 --v 0.2
+```bash
+git clone https://github.com/Kabiraj-2005/options-engine.git
+cd options-engine
+make            # builds ./pricer  (same as: g++ -std=c++17 -O2 -pthread src/pricer.cpp -o pricer)
+make test       # 30 tests, about 2 seconds
+make run        # starts the platform (same as: node backend/server.js)
 ```
 
-Without `--bench` it prints the exact Black-Scholes price, the
-single-threaded and multithreaded Monte Carlo prices (each with its
-standard error) and times, the 95% interval of the multithreaded price,
-its delta next to the exact Black-Scholes delta, and that run's speedup
-(one run, not the official benchmark).
+Open **http://localhost:10241/app.html** and sign in with your
+`<name>.analyst`, `<name>.risk` or `<name>.admin` account (passwords are
+shared privately and never stored in git). First time on a new computer?
+**[docs/SETUP.md](docs/SETUP.md)** walks through everything in 15 minutes,
+on macOS, Linux or Windows (WSL).
 
-Anything invalid (missing thread count, `0`, `-1`, `abc`, `8abc`, `nan`,
-`inf`, an unknown option, a missing value) prints a usage message to
-stderr and exits with code 1.
+> **No backend?** Open `frontend/app.html` directly as a file: the same Monte
+> Carlo runs in your browser in a Web Worker, so every screen still works.
 
-Without contract options it prices the reference call: S=1400, K=1500,
-T=0.25, r=0.06, v=0.30 (exact price 52.6884). See `INTERFACE.md`.
+## Results
 
-## Scripts
+Official timings: HP Pavilion, Linux, Intel i3-6100U (2 cores / 4 threads),
+`-O2`, 10M paths, median of 7 runs. Full data in
+[docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-- `scripts/benchmark.sh`: builds, runs 1/2/4/8 threads 7 times each, prints
-  median times, speedups and price checks, and saves them to
-  `results/benchmark-<commit>.txt`. Official numbers: HP Pavilion only.
-- `scripts/convergence.sh`: runs 1M and 10M paths with 50 seeds each and
-  reports mean price, mean absolute error and RMSE.
+<table>
+<tr><td valign="top">
 
-## Docs
+**Thread scaling**
 
-`PROGRESS.md` (what is done), `BENCHMARKS.md` (results), `ROADMAP.md`
-(what is next), `ISSUES.md` (known problems), `INTERFACE.md` (what the
-binary does and what other parts expect).
+| Threads | Time | Speedup |
+|:-:|--:|--:|
+| 1 | 681.8 ms | 1.00x |
+| 2 | 342.4 ms | **1.99x** |
+| 4 | 234.5 ms | **2.91x** |
+| 8 | 245.4 ms | 2.78x |
+
+</td><td valign="top">
+
+**Accuracy (50 seeds)**
+
+| Paths | RMSE | Theory |
+|--:|--:|--:|
+| 1M | 0.1084 | 0.108 |
+| 10M | 0.0379 | 0.034 |
+| 1M, antithetic | 0.0903 | |
+| 10M, antithetic | 0.0328 | |
+
+</td><td valign="top">
+
+**Antithetic variance cut**
+
+| Contract | Gain |
+|---|--:|
+| Deep in the money call | **25.8x** |
+| Reference put | **4.6x** |
+| At the money put | 2.4x |
+| Reference call | 1.3x |
+
+</td></tr>
+</table>
+
+- **2 threads scale almost perfectly** on 2 physical cores; hyperthreading
+  adds 46% more; 8 threads gain nothing on 4 logical CPUs.
+- **Error falls like 1/√n**: 10x more paths gave 2.86x less error (theory
+  3.16x).
+- **Antithetic variates help most when the payoff is nearly linear in the
+  random draw**, and not at all for far out-of-the-money options.
+
+## How it works
+
+```mermaid
+flowchart LR
+    B["🌐 Browser<br/><sub>pricing form · queue · dashboard · admin</sub>"]
+    S["🟢 Node.js backend<br/><sub>auth · roles · job queue</sub>"]
+    E["⚙️ C++ engine<br/><sub>./pricer --json</sub>"]
+    D[("💾 data/<br/><sub>jobs · settings · users</sub>")]
+    B -- "REST + JSON" --> S
+    S -- "execFile(argv)" --> E
+    E -- "one JSON line" --> S
+    S <--> D
+```
+
+1. An **analyst** fills in the contract (S, K, T, r, v, paths). The page
+   previews the exact price, delta, payoff, run time and expected error
+   bar *before* anything is sent.
+2. The **backend** checks the role and the inputs, queues the job and runs
+   the engine, one job at a time, since each one already uses every core.
+3. The **engine** splits the paths across threads. Each thread has its own
+   random generator and its own result slot, so there are no locks. The
+   totals are added after `join()`, then turned into price, standard error
+   and delta.
+4. The result, with its 95% interval and its distance from Black-Scholes,
+   appears in the queue, and **risk managers** follow accuracy and timing on
+   the dashboard.
+
+<details>
+<summary><b>The maths in four lines</b></summary>
+
+$$S_T = S\,e^{(r-\frac{1}{2}v^2)T + v\sqrt{T}Z}, \quad Z\sim N(0,1)$$
+
+$$\text{price} \approx e^{-rT}\frac{1}{n}\sum_{i=1}^n \max(S_T^{(i)}-K,\,0), \qquad \text{SE} = e^{-rT}\frac{\sigma}{\sqrt{n}}$$
+
+$$\Delta \approx e^{-rT}\frac{1}{n}\sum_{i=1}^n \frac{S_T^{(i)}}{S}\,\mathbf{1}_{[S_T^{(i)}>K]} \quad\text{(pathwise)}$$
+
+$$\text{antithetic: } \tfrac{1}{2}\big[f(Z)+f(-Z)\big] \text{ per sample, error over } n/2 \text{ pairs}$$
+
+Explained in full in [docs/REPORT.md](docs/REPORT.md#2-background).
+</details>
+
+## The engine on its own
+
+```bash
+./pricer 4                                          # reference call, 4 threads, full report
+./pricer 4 --S 100 --K 105 --T 1 --r 0.05 --v 0.2   # textbook contract (exact 8.0214)
+./pricer 4 --put --antithetic                       # put with variance reduction
+./pricer 4 --json --paths 1000000                   # one JSON line, as the backend uses it
+./pricer 1 --exact                                  # Black-Scholes only, no simulation
+```
+
+```text
+Paths: 10000000   Base seed: 42
+Black-Scholes price (exact):      52.6884
+Monte Carlo, single-threaded:     52.6928 +/- 0.0343   time 309.233 ms
+Monte Carlo, multithreaded:       52.6983 +/- 0.0343   time 87.148 ms   (4 threads)
+95% interval (multithreaded):     52.6311 to 52.7654
+Delta (multithreaded):            0.3879   Black-Scholes delta: 0.3878
+Speedup (this single run, not the official benchmark): 3.55x
+```
+<sub>Development MacBook; official timings above.</sub>
+
+| Option | Meaning | Default |
+|---|---|---|
+| `<threads>` | number of threads (required) | |
+| `--paths N` | simulated paths | 10,000,000 |
+| `--seed N` | base seed; thread *t* uses *N + t* | 42 |
+| `--S --K --T --r --v` | share price, strike, years, rate, volatility | 1400, 1500, 0.25, 0.06, 0.30 |
+| `--put` | price a put instead of a call | call |
+| `--antithetic` | antithetic variates (pairs `z`, `-z`) | off |
+| `--json` / `--exact` / `--bench` | machine-readable output modes | human report |
+
+Bad input (`0`, `abc`, `8abc`, `nan`, `inf`, unknown options, ...) prints
+usage and exits with code 1. Full reference:
+[docs/INTERFACE.md](docs/INTERFACE.md).
+
+## The platform
+
+| Role | Can |
+|---|---|
+| **Analyst** | price options (Monte Carlo, antithetic, or exact Black-Scholes), follow and cancel jobs |
+| **Risk manager** | read-only: job history, result details, convergence and timing dashboard |
+| **Admin** | everything, plus engine thread count, path cap and the account list |
+
+Roles are enforced **on the server** for every request: hiding a button is
+not the only protection. Job history, settings and accounts survive
+restarts (`data/`, written atomically). A running job can be cancelled,
+which stops the engine process at once.
+
+## Testing
+
+```bash
+make test
+```
+
+```text
+✔ Black-Scholes reference call is 52.6884
+✔ put-call parity: call - put = S - K e^(-rT)
+✔ Monte Carlo call and put land near Black-Scholes
+✔ standard error shrinks like 1/sqrt(n)
+✔ antithetic variates: multi-seed error is honest
+✔ bad input prints usage and exits with code 1
+✔ roles: risk cannot submit or cancel; only admin sees settings and users
+✔ a running job can be cancelled; a finished one cannot
+  ... 30 tests, 0 failures
+```
+
+17 engine tests (maths, statistics, regression, formats, input checking)
+and 13 API tests against a real server and engine (auth, roles, jobs,
+cancelling, persistence, path traversal). GitHub Actions builds with
+`-Werror` and runs them on Ubuntu and macOS on every push. Plan and results:
+[docs/TESTING.md](docs/TESTING.md).
+
+Reproduce the published numbers:
+
+```bash
+scripts/benchmark.sh                  # thread scaling (official: Pavilion only)
+scripts/convergence.sh                # 50-seed accuracy study
+ANTITHETIC=1 scripts/convergence.sh   # same, with antithetic variates
+```
+
+## Project structure
+
+```
+options-engine/
+├── src/pricer.cpp            C++ engine: Black-Scholes, Monte Carlo, threads, antithetic, CLI
+├── backend/
+│   ├── server.js             REST API, job queue, role checks, static files
+│   ├── users.js              accounts: salted scrypt hashes, CLI
+│   ├── store.js              atomic JSON persistence
+│   └── seed-users.json       team accounts (hashes only)
+├── frontend/
+│   ├── index.html            landing page
+│   ├── app.html              the platform
+│   ├── js/                   api.js (client + mock engine), app.js, landing.js
+│   └── css/styles.css
+├── tests/                    engine.test.js, backend.test.js (node:test)
+├── scripts/                  benchmark.sh, convergence.sh
+├── docs/                     everything below
+├── .github/workflows/ci.yml  build + test on Linux and macOS
+└── Makefile
+```
+
+## Documentation
+
+| Document | What's inside |
+|---|---|
+| 📘 [SETUP](docs/SETUP.md) | step-by-step install and first run, troubleshooting |
+| 🔌 [INTERFACE](docs/INTERFACE.md) | engine options and JSON, every API endpoint, roles, stored data |
+| 📊 [BENCHMARKS](docs/BENCHMARKS.md) | all speed and accuracy measurements, with method |
+| 🧪 [TESTING](docs/TESTING.md) | test strategy, every test, CI, browser tests |
+| 📋 [SRS](docs/SRS.md) | requirements specification with traceability matrix |
+| 📝 [REPORT](docs/REPORT.md) | project report: background, design, results, process |
+| 🎤 [DEMO](docs/DEMO.md) | 8-minute presentation script and likely questions |
+| 🗺️ [ROADMAP](docs/ROADMAP.md) · ✅ [PROGRESS](docs/PROGRESS.md) · 🐞 [ISSUES](docs/ISSUES.md) | plan, dated history, known problems and their resolution |
+
+## Build notes
+
+Always build with **`-O2`**: unoptimised builds (such as the VS Code "Run"
+button) are 2.3 to 3.3x slower and their timings are not valid. Official
+numbers come only from the HP Pavilion, so every comparison is made on one
+machine.
+
+---
+
+<div align="center">
+<sub>An academic simulation tool. No real trades, no real money.</sub>
+</div>

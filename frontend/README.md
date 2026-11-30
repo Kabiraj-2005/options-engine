@@ -40,24 +40,26 @@ The admin page loads the engine settings and the account list from the
 server and saves settings back (`PUT /admin/settings`). The cost-per-path
 figure only affects the time estimate in this browser.
 
-The full endpoint list, with who may call each, is in `INTERFACE.md`.
+The full endpoint list, with who may call each, is in `docs/INTERFACE.md`.
 
 A job looks like this (also documented at the top of `js/api.js`):
 
 ```
 { id, status: 'queued'|'running'|'done'|'failed', progress,
   submittedAt, startedAt, finishedAt, submittedBy,
-  params: { type, S, K, T, r, v, n, method },
-  result: { price, stderr, ci95:[lo,hi], delta, elapsedMs, paths, threads, reference } }
+  params: { type, S, K, T, r, v, n, method, vr },
+  result: { price, stderr, ci95:[lo,hi], delta, elapsedMs, paths, threads, reference, antithetic } }
 ```
 
 `reference` is the Black-Scholes price for the same inputs, computed by the
 C++ engine so the dashboard can show error vs exact. The real engine also
-returns `referenceDelta` (exact Black-Scholes delta). There is no `progress`
+returns `referenceDelta` (exact Black-Scholes delta). `vr` is `"none"` or
+`"antithetic"` (the "Variance reduction" field on the form). There is no `progress`
 from the real engine; running jobs simply show "Running".
 
 ## Mock mode
 
 With `baseUrl` empty (page opened as a file) the page runs the same Monte
-Carlo as the C++ engine inside a Web Worker, so every screen still works.
+Carlo as the C++ engine inside a Web Worker, including antithetic variates,
+so every screen still works.
 The yellow notice at the top of the platform says so.

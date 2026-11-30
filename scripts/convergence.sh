@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measures Monte Carlo error with many seeds (ISSUES.md #1).
+# Measures Monte Carlo error with many seeds (docs/ISSUES.md #1).
 # For each path count, runs the pricer with SEEDS different base seeds and
 # reports the mean price, mean absolute error and root-mean-square error
 # against the exact Black-Scholes price. Prices do not depend on timing, so
@@ -7,11 +7,13 @@
 #
 # Usage (from anywhere): scripts/convergence.sh
 #   SEEDS=50 THREADS=4 scripts/convergence.sh   (these are the defaults)
+#   ANTITHETIC=1 scripts/convergence.sh          (with antithetic variates)
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 SEEDS=${SEEDS:-50}
+ANTITHETIC=${ANTITHETIC:-0}
 THREADS=${THREADS:-4}
 PATH_COUNTS="1000000 10000000"
 EXACT=52.6884
@@ -24,7 +26,10 @@ if [ -n "$(git status --porcelain -- src/pricer.cpp)" ]; then
     commit="${commit}-dirty"
 fi
 mkdir -p results
-out="results/convergence-${commit}.txt"
+extra=()
+suffix=""
+if [ "$ANTITHETIC" = "1" ]; then extra=(--antithetic); suffix="-antithetic"; fi
+out="results/convergence-${commit}${suffix}.txt"
 
 {
     echo "Monte Carlo convergence study"
@@ -33,13 +38,14 @@ out="results/convergence-${commit}.txt"
     echo "Seeds:   ${SEEDS} base seeds per path count (${FIRST_SEED}, $((FIRST_SEED + THREADS)), ...)"
     echo "Threads: ${THREADS} (thread t uses base seed + t, so no two runs share a seed)"
     echo "Exact:   ${EXACT}"
+    echo "Antithetic variates: $([ "$ANTITHETIC" = "1" ] && echo on || echo off)"
     echo
 
     printf '%-12s %6s %12s %10s %10s\n' "paths" "seeds" "mean_price" "mean_abs" "rmse"
     for n in $PATH_COUNTS; do
         for k in $(seq 0 $((SEEDS - 1))); do
             seed=$((FIRST_SEED + k * THREADS))
-            ./pricer "$THREADS" --bench --seed "$seed" --paths "$n" | sed -E 's/.*price=([0-9.]+).*/\1/'
+            ./pricer "$THREADS" --bench --seed "$seed" --paths "$n" ${extra[@]+"${extra[@]}"} | sed -E 's/.*price=([0-9.]+).*/\1/'
         done | awk -v n="$n" -v exact="$EXACT" '{
                 err = $1 - exact; sum += $1; abs += (err < 0 ? -err : err); sq += err * err; k++
             } END {

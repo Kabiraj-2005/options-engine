@@ -1,10 +1,10 @@
 # Roadmap
 
+<sub>[← README](../README.md) · [Setup](SETUP.md) · [Interface](INTERFACE.md) · [Benchmarks](BENCHMARKS.md) · [Testing](TESTING.md) · [SRS](SRS.md) · [Report](REPORT.md) · [Demo](DEMO.md) · **Roadmap** · [Progress](PROGRESS.md) · [Issues](ISSUES.md)</sub>
+
 Pricing engine stages, in order. Official speed numbers come from the
 HP Pavilion (Linux, i3-6100U, 2 cores / 4 threads) only.
 
-*(This file was added on 4 Nov 2026; no earlier version exists in the
-repository.)*
 
 ## Finished
 
@@ -33,7 +33,9 @@ repository.)*
 
 - [x] **Delta** (option sensitivity), which the frontend expects in its
       results (pathwise method, done 13 Nov 2026).
-- [ ] **Antithetic variates** (variance reduction). Next.
+- [x] **Antithetic variates** (variance reduction, `--antithetic`, done
+      30 Nov 2026). Error and timing results in `BENCHMARKS.md`; Pavilion
+      timing still to do.
 
 These are needed features. SIMD is an optimisation and comes second if
 time runs short.
@@ -57,6 +59,20 @@ time runs short.
 4. [x] Saved job history, settings and accounts (`data/`), sign-in with
        roles checked by the server, cancelling a running job, admin page
        working against the server (13 Nov 2026).
+5. [x] Antithetic variates selectable on the pricing form, passed through
+       the backend, shown in the queue and result drawer (30 Nov 2026).
+
+## Quality and submission
+
+- [x] Automated tests: 30 tests for the engine and the backend API
+      (`node --test tests/`, 30 Nov 2026). See `TESTING.md`.
+- [x] Continuous integration: every push builds the engine with warnings
+      as errors and runs the tests on Linux and macOS (GitHub Actions).
+- [x] `Makefile` with `make`, `make test`, `make run`.
+- [x] Software requirements specification (`SRS.md`), project report
+      (`REPORT.md`) and demo script (`DEMO.md`).
+- [ ] Re-run `scripts/benchmark.sh` (plain and `ANTITHETIC=1`) on the
+      Pavilion and update the official tables.
 
 These come before the speed work above, which needs the Pavilion
 (currently unavailable).

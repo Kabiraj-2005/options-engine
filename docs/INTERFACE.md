@@ -1,21 +1,22 @@
 # Engine interface
 
+<sub>[← README](../README.md) · [Setup](SETUP.md) · **Interface** · [Benchmarks](BENCHMARKS.md) · [Testing](TESTING.md) · [SRS](SRS.md) · [Report](REPORT.md) · [Demo](DEMO.md) · [Roadmap](ROADMAP.md) · [Progress](PROGRESS.md) · [Issues](ISSUES.md)</sub>
+
 What the `pricer` binary and the backend do, and how they connect to the
 frontend.
 
-*(This file was added on 4 Nov 2026. `ISSUES.md` already referred to it,
-but no earlier version exists in the repository.)*
 
 ```
 website (frontend/)  --HTTP-->  backend/server.js  --runs-->  ./pricer ... --json
                      <--JSON--                     <--prints-- one JSON line
 ```
 
-## The engine (13 Nov 2026)
+## The engine (30 Nov 2026)
 
 ```
 ./pricer <threads> [--bench] [--seed N] [--paths N]
-         [--S X] [--K X] [--T X] [--r X] [--v X] [--put] [--json] [--exact]
+         [--S X] [--K X] [--T X] [--r X] [--v X] [--put] [--antithetic]
+         [--json] [--exact]
 ```
 
 | Argument | Meaning | Allowed values | Default |
@@ -30,6 +31,7 @@ website (frontend/)  --HTTP-->  backend/server.js  --runs-->  ./pricer ... --jso
 | `--r X` | risk-free interest rate (0.06 = 6%) | any finite decimal, may be 0 or negative | 0.06 |
 | `--v X` | volatility (0.30 = 30%) | decimal > 0 | 0.30 |
 | `--put` | price a put instead of a call | flag | off (call) |
+| `--antithetic` | antithetic variates: each draw `z` simulates the paths `z` and `-z`, averaged into one sample | flag; needs `--paths` 2 or more, odd counts are rounded down | off |
 | `--json` | print only one JSON line (for the backend); takes priority over `--bench` | flag | off |
 | `--exact` | no simulation: Black-Scholes price and delta as one JSON line; takes priority over `--json` | flag | off |
 
@@ -66,7 +68,7 @@ threads=4 price=52.6983 std_err=0.0343 time_ms=<time>
 Mac, so the time is only an example:
 
 ```
-{"price":52.698276,"stderr":0.034265,"ci95":[52.631117,52.765434],"delta":0.387934,"reference":52.688447,"referenceDelta":0.387840,"elapsedMs":95.943,"paths":10000000,"threads":4}
+{"price":52.698276,"stderr":0.034265,"ci95":[52.631117,52.765434],"delta":0.387934,"reference":52.688447,"referenceDelta":0.387840,"elapsedMs":95.943,"paths":10000000,"threads":4,"antithetic":false}
 ```
 
 | Field | Meaning |
@@ -78,11 +80,20 @@ Mac, so the time is only an example:
 | `reference` | exact Black-Scholes price (call or put, matching `--put`) |
 | `referenceDelta` | exact Black-Scholes delta |
 | `elapsedMs` | time for the pricing only, in milliseconds |
-| `paths`, `threads` | what was used |
+| `paths`, `threads` | what was used (`paths` counts both paths of each antithetic pair) |
+| `antithetic` | `true` if antithetic variates were used |
+
+**Antithetic variates.** With `--antithetic`, `--paths N` simulates `N/2`
+pairs. In each pair one normal draw `z` gives two paths, from `z` and from
+`-z`, and the sample is the average of their payoffs (and of their pathwise
+deltas). The price is the mean of the samples and the standard error is
+computed over the `N/2` samples, not over `N` paths: the two paths of a
+pair are not independent, so counting them separately would understate the
+error. Threads split the pairs exactly as they split paths.
 
 `--exact` prints the same fields with `price` = `reference`, `stderr` 0,
-`ci95` = `[price, price]`, `delta` = `referenceDelta`, `paths` 0 and
-`threads` 1. It is used for the frontend's "Black-Scholes" method.
+`ci95` = `[price, price]`, `delta` = `referenceDelta`, `paths` 0,
+`threads` 1 and `antithetic` false. It is used for the frontend's "Black-Scholes" method.
 
 The field names match the `result` object in `frontend/js/api.js`, so the
 backend passes the line on unchanged. **They must not change**; the
@@ -183,16 +194,18 @@ node backend/users.js seed
 
 Not signed in: 401. Wrong role: 403.
 
-`params` is `{type: "call"|"put", method: "mc"|"bs", S, K, T, r, v, n}`.
+`params` is `{type: "call"|"put", method: "mc"|"bs", S, K, T, r, v, n, vr}`.
 S, K, T and v must be above 0, r any number, and for `mc`, n a whole number
-from 1,000 to the `maxPaths` setting (default 100,000,000).
+from 1,000 to the `maxPaths` setting (default 100,000,000). `vr` is
+`"none"` (the default if left out) or `"antithetic"`; it only applies to
+`mc`. The stored job always has `vr` set.
 
 ### How a job runs
 
 - Jobs run **one at a time**, oldest first. Each run already uses all the
   engine threads, so running several at once would only slow all of them.
 - `mc` runs `./pricer <threads> --json --S .. --K .. --T .. --r .. --v ..
-  --paths n --seed <job number> [--put]`; `bs` runs `./pricer <threads>
+  --paths n --seed <job number> [--antithetic] [--put]`; `bs` runs `./pricer <threads>
   --exact ...` (no simulation). `<threads>` is the admin setting (default 4,
   the Pavilion's logical CPUs); the job records it in `threads`.
 - Each job uses its job number as the seed, so repeating a contract gives an

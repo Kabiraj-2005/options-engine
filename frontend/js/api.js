@@ -15,8 +15,8 @@
      id, status: 'queued'|'running'|'done'|'failed',
      submittedAt, startedAt, finishedAt,          // ISO strings
      submittedBy,                                 // role name for now
-     params: { type:'call'|'put', S, K, T, r, v, n, method:'mc'|'bs' },
-     result: { price, stderr, ci95:[lo,hi], delta, elapsedMs, paths, threads, reference }
+     params: { type:'call'|'put', S, K, T, r, v, n, method:'mc'|'bs', vr:'none'|'antithetic' },
+     result: { price, stderr, ci95:[lo,hi], delta, elapsedMs, paths, threads, reference, antithetic }
    }
    (the real engine also sends referenceDelta, the exact Black-Scholes delta)
 */
@@ -28,7 +28,11 @@ window.OE = (function () {
     pollMs: 900,
     // nsPerPath is per thread, chosen so the estimate for 10M paths on 4
     // threads matches the official HP Pavilion median (234.451 ms).
-    engine: { threads: 4, nsPerPath: 94, maxPaths: 100000000 }
+    engine: { threads: 4, nsPerPath: 94, maxPaths: 100000000 },
+    // Antithetic variates draw one random normal per PAIR of paths. On the
+    // MacBook (development machine, 10M paths) that made a run take about
+    // 0.53x as long; not yet measured on the Pavilion, so only an estimate.
+    antitheticTimeFactor: 0.55
   };
 
   var ENDPOINTS = {
@@ -65,20 +69,27 @@ window.OE = (function () {
   }
   // Quick in-browser estimate of the discounted payoff's standard deviation,
   // used to put an honest error bar on the preview before the engine runs.
-  function payoffSd(type, S, K, T, r, v, n) {
+  // With antithetic = true one sample is the average payoff of the pair
+  // z and -z (as in the engine), so the result is the sd of a pair average.
+  function payoffSd(type, S, K, T, r, v, antithetic, n) {
     n = n || 40000;
     var drift = (r - 0.5 * v * v) * T, vol = v * Math.sqrt(T), disc = Math.exp(-r * T);
+    var pay = function (z) {
+      var st = S * Math.exp(drift + vol * z);
+      return type === 'call' ? Math.max(st - K, 0) : Math.max(K - st, 0);
+    };
     var sum = 0, sq = 0;
     for (var i = 0; i < n; i++) {
       var u = 1 - Math.random(), w = Math.random();
       var z = Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307179586 * w);
-      var st = S * Math.exp(drift + vol * z);
-      var pay = type === 'call' ? Math.max(st - K, 0) : Math.max(K - st, 0);
-      sum += pay; sq += pay * pay;
+      var x = antithetic ? 0.5 * (pay(z) + pay(-z)) : pay(z);
+      sum += x; sq += x * x;
     }
     var m = sum / n;
     return disc * Math.sqrt(Math.max(sq / n - m * m, 0));
   }
+  // Number of independent samples behind a run of n paths.
+  function samples(n, vr) { return vr === 'antithetic' ? Math.floor(n / 2) : n; }
   function blackScholes(type, S, K, T, r, v) {
     if (T <= 0) return Math.max(type === 'call' ? S - K : K - S, 0);
     var d1 = (Math.log(S / K) + (r + 0.5 * v * v) * T) / (v * Math.sqrt(T));
@@ -90,8 +101,9 @@ window.OE = (function () {
     var d1 = (Math.log(S / K) + (r + 0.5 * v * v) * T) / (v * Math.sqrt(T));
     return type === 'call' ? ncdf(d1) : ncdf(d1) - 1;
   }
-  function estimateMs(n) {
-    return (n * config.engine.nsPerPath / 1e6) / config.engine.threads;
+  function estimateMs(n, vr) {
+    var ms = (n * config.engine.nsPerPath / 1e6) / config.engine.threads;
+    return vr === 'antithetic' ? ms * config.antitheticTimeFactor : ms;
   }
 
   /* ---------- real backend ---------- */
@@ -129,26 +141,34 @@ window.OE = (function () {
   // Worker source: terminal-price Monte Carlo with Box-Muller normals,
   // mirroring src/pricer.cpp. Delta by repricing at S and S+1 with the
   // same random draws (common random numbers) so the difference is stable.
+  // p.vr === 'antithetic': one sample = the average of the paths from z and
+  // -z, as in the engine; otherwise one sample = one path.
   var workerSrc = [
     'self.onmessage = function (e) {',
-    '  var p = e.data, S = p.S, K = p.K, T = p.T, r = p.r, v = p.v, n = p.n, call = p.type === "call";',
+    '  var p = e.data, S = p.S, K = p.K, T = p.T, r = p.r, v = p.v, call = p.type === "call";',
+    '  var anti = p.vr === "antithetic", m = anti ? Math.floor(p.n / 2) : p.n;',
     '  var drift = (r - 0.5 * v * v) * T, vol = v * Math.sqrt(T), disc = Math.exp(-r * T);',
-    '  var sum = 0, sq = 0, sumUp = 0, t0 = performance.now(), CH = 250000;',
-    '  for (var i = 0; i < n; i += 2) {',
-    '    var u1 = 1 - Math.random(), u2 = Math.random();',
-    '    var m = Math.sqrt(-2 * Math.log(u1));',
-    '    var z1 = m * Math.cos(6.283185307179586 * u2), z2 = m * Math.sin(6.283185307179586 * u2);',
-    '    var g1 = Math.exp(drift + vol * z1), g2 = Math.exp(drift + vol * z2);',
-    '    var a = S * g1, b = S * g2, a2 = (S + 1) * g1, b2 = (S + 1) * g2;',
-    '    var pa = call ? Math.max(a - K, 0) : Math.max(K - a, 0);',
-    '    var pb = call ? Math.max(b - K, 0) : Math.max(K - b, 0);',
-    '    sum += pa + pb; sq += pa * pa + pb * pb;',
-    '    sumUp += (call ? Math.max(a2 - K, 0) : Math.max(K - a2, 0)) + (call ? Math.max(b2 - K, 0) : Math.max(K - b2, 0));',
-    '    if ((i % CH) === 0 && i) self.postMessage({ progress: i / n });',
+    '  var pay = function (s) { return call ? Math.max(s - K, 0) : Math.max(K - s, 0); };',
+    '  var sum = 0, sq = 0, sumUp = 0, t0 = performance.now(), CH = 250000, spare = null;',
+    '  for (var i = 0; i < m; i++) {',
+    '    var z;',
+    '    if (spare !== null) { z = spare; spare = null; }',
+    '    else {',
+    '      var u1 = 1 - Math.random(), u2 = Math.random(), rad = Math.sqrt(-2 * Math.log(u1));',
+    '      z = rad * Math.cos(6.283185307179586 * u2); spare = rad * Math.sin(6.283185307179586 * u2);',
+    '    }',
+    '    var g = Math.exp(drift + vol * z), x = pay(S * g), up = pay((S + 1) * g);',
+    '    if (anti) {',
+    '      var h = Math.exp(drift - vol * z);',
+    '      x = 0.5 * (x + pay(S * h)); up = 0.5 * (up + pay((S + 1) * h));',
+    '    }',
+    '    sum += x; sq += x * x; sumUp += up;',
+    '    if ((i % CH) === 0 && i) self.postMessage({ progress: i / m });',
     '  }',
-    '  var mean = sum / n, varc = sq / n - mean * mean;',
-    '  var se = disc * Math.sqrt(Math.max(varc, 0) / n);',
-    '  self.postMessage({ done: true, price: disc * mean, stderr: se, delta: disc * (sumUp - sum) / n, elapsedMs: performance.now() - t0 });',
+    '  var mean = sum / m, varc = sq / m - mean * mean;',
+    '  var se = disc * Math.sqrt(Math.max(varc, 0) / m);',
+    '  self.postMessage({ done: true, price: disc * mean, stderr: se, delta: disc * (sumUp - sum) / m,',
+    '                     paths: anti ? 2 * m : m, elapsedMs: performance.now() - t0 });',
     '};'
   ].join('\n');
   var workerUrl = URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' }));
@@ -169,7 +189,7 @@ window.OE = (function () {
       job.result = {
         price: reference, stderr: 0, ci95: [reference, reference],
         delta: bsDelta(p.type, p.S, p.K, p.T, p.r, p.v),
-        elapsedMs: 0.01, paths: 0, threads: 1, reference: reference
+        elapsedMs: 0.01, paths: 0, threads: 1, reference: reference, antithetic: false
       };
       finish(job);
       return;
@@ -186,8 +206,9 @@ window.OE = (function () {
         ci95: [d.price - 1.96 * d.stderr, d.price + 1.96 * d.stderr],
         delta: d.delta,
         elapsedMs: d.elapsedMs,
-        estimatedEngineMs: estimateMs(p.n),
-        paths: p.n, threads: config.engine.threads, reference: reference
+        estimatedEngineMs: estimateMs(p.n, p.vr),
+        paths: d.paths, threads: config.engine.threads, reference: reference,
+        antithetic: p.vr === 'antithetic'
       };
       w.terminate();
       finish(job);
@@ -266,6 +287,7 @@ window.OE = (function () {
     blackScholes: blackScholes,
     bsDelta: bsDelta,
     payoffSd: payoffSd,
+    samples: samples,
     estimateMs: estimateMs,
     submit: function (p, who) { return api().submit(p, who); },
     list:   function () { return api().list(); },

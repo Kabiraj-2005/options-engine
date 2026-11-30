@@ -1,5 +1,7 @@
 # Benchmarks
 
+<sub>[← README](../README.md) · [Setup](SETUP.md) · [Interface](INTERFACE.md) · **Benchmarks** · [Testing](TESTING.md) · [SRS](SRS.md) · [Report](REPORT.md) · [Demo](DEMO.md) · [Roadmap](ROADMAP.md) · [Progress](PROGRESS.md) · [Issues](ISSUES.md)</sub>
+
 Reference inputs unless noted: S=1400, K=1500, T=0.25, r=0.06, v=0.30
 Exact (Black-Scholes) price: **52.6884**
 
@@ -137,6 +139,70 @@ the MacBook (development only), 1 thread, 10M paths, 7 interleaved runs:
 median 346.2 ms before and 336.2 ms after, so no slowdown was seen there.
 Not yet measured on the Pavilion.
 
+### Antithetic variates (30 Nov 2026)
+
+`--antithetic` pairs every random draw `z` with its mirror image `-z` and
+averages the two payoffs into one sample (see `docs/INTERFACE.md`). The
+standard error is computed from the pair averages, so it stays honest even
+though the two paths in a pair are not independent.
+
+**Multi-seed accuracy.** `ANTITHETIC=1 scripts/convergence.sh`, same 50
+seeds and 4 threads as the table above, MacBook (`-O2`):
+
+| Paths | Antithetic | Mean price | Mean absolute error | RMSE |
+|---|---|---|---|---|
+| 1,000,000 | off | 52.7223 | 0.0869 | 0.1084 |
+| 1,000,000 | **on** | 52.6848 | 0.0719 | **0.0903** |
+| 10,000,000 | off | 52.6923 | 0.0302 | 0.0379 |
+| 10,000,000 | **on** | 52.6870 | 0.0270 | **0.0328** |
+
+The `off` rows reproduce the 4 Nov results exactly, so the change left the
+normal pricer untouched.
+
+**How much it helps depends on the contract.** Same number of paths
+(10,000,000, or 1,000,000 where noted), 4 threads, seed 42. *Variance
+ratio* = (plain standard error / antithetic standard error)², i.e. how many
+times more plain paths would be needed for the same accuracy.
+
+| Contract | Type | Black-Scholes | Plain | Antithetic | Variance ratio |
+|---|---|---|---|---|---|
+| Reference (S=1400, K=1500) | call | 52.6884 | 52.6983 ± 0.0343 | 52.6884 ± 0.0299 | 1.31 |
+| Reference | put | 130.3564 | 130.3270 ± 0.0437 | 130.3541 ± 0.0203 | 4.64 |
+| S=100, K=105, T=1, r=0.05, v=0.2 | call | 8.0214 | 8.0228 ± 0.0042 | 8.0203 ± 0.0033 | 1.59 |
+| S=100, K=105, T=1, r=0.05, v=0.2 | put | 7.9004 | 7.8981 ± 0.0033 | 7.8991 ± 0.0021 | 2.38 |
+| Reference with S=2000, deep in the money (1M paths) | call | 524.4142 | 524.3154 ± 0.2972 | 524.3796 ± 0.0585 | **25.8** |
+| Reference with S=1000, far out of the money (1M paths) | call | 0.2637 | 0.2591 ± 0.0059 | 0.2586 ± 0.0060 | 0.99 |
+
+Why: antithetic variates help when the payoff moves almost in a straight
+line with `z`, because then the errors from `z` and `-z` cancel. A deep
+in-the-money call is almost a straight line (it nearly always pays
+`ST - K`), so the gain is large. A far out-of-the-money call pays only in
+the rare high-`z` tail; its mirror path almost never pays anything, so
+there is nothing to cancel and no gain. The reference call, out of the
+money by about 7%, sits in between.
+
+Deltas stay as accurate as before (reference call: 0.387722 antithetic,
+0.387934 plain, 0.387840 exact).
+
+**Speed (MacBook Air M3, development only, not official).** 10,000,000
+paths, median of 7 runs:
+
+| Threads | Plain | Antithetic |
+|---|---|---|
+| 1 | 311.9 ms | 167.9 ms |
+| 4 | 86.8 ms | 45.6 ms |
+
+Antithetic runs take about 0.53x as long because they draw half as many
+normal random numbers (one per pair) while still computing one `exp` per
+path. That the time almost halves suggests that random number generation
+is a large share of the run time, which supports ISSUES #2. Not yet
+measured on the Pavilion: run `ANTITHETIC=1 scripts/benchmark.sh` there.
+
+**Combined effect on the reference call:** at equal paths the error is
+1.15x smaller and the run about 1.9x faster on the Mac, so the same
+accuracy costs roughly 2.5x less time. For the reference put it is about
+9x less time.
+
 ### Early single runs (historical, 26 Aug 2026)
 
 | Paths | Monte Carlo price | Absolute error |
@@ -174,11 +240,11 @@ the Linux baseline (~81 ns/path). That Mac figure matches the unoptimised
 build (~91 ns/path above), not `-O2` (~28–39 ns/path). The comparison is
 withdrawn and must not be used as validation.
 
-## Later stages
+## Later stages (Pavilion, not yet measured)
 
 | Version | Paths | Time | Speedup vs. 1 thread |
 |---|---|---|---|
+| + Antithetic variates (built 30 Nov 2026) | 10,000,000 | | |
 | Faster RNG (Box-Muller + xorshift/PCG) | 10,000,000 | | |
 | + `-O3 -march=native` | 10,000,000 | | |
 | + SIMD | 10,000,000 | | |
-| + Variance reduction | *fewer paths, same accuracy* | | |
