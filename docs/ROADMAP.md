@@ -64,7 +64,7 @@ time runs short.
 
 ## Quality and submission
 
-- [x] Automated tests: 30 tests for the engine and the backend API
+- [x] Automated tests: 31 tests for the engine and the backend API
       (`node --test tests/`, 30 Nov 2026). See `TESTING.md`.
 - [x] Continuous integration: every push builds the engine with warnings
       as errors and runs the tests on Linux and macOS (GitHub Actions).

@@ -21,7 +21,7 @@ paths against a predicted 0.108. Antithetic variates reduce the variance by
 1.3x to 26x depending on the contract, while halving the run time. A
 dependency-free Node.js backend queues jobs, runs the engine safely and
 stores history; a web frontend serves three roles (analyst, risk manager,
-admin) with role checks enforced on the server. 30 automated tests run on
+admin) with role checks enforced on the server. 31 automated tests run on
 Linux and macOS on every push.
 
 ---
@@ -296,9 +296,9 @@ generation dominates the cost of a path, a lead for future optimisation.
 
 ## 6. Testing
 
-30 automated tests (`node --test tests/`, details in `docs/TESTING.md`):
+31 automated tests (`node --test tests/`, details in `docs/TESTING.md`):
 
-- **17 engine tests**: exact values against published results, put-call
+- **18 engine tests**: exact values against published results, put-call
   parity, Monte Carlo within 4 standard errors, 1/√n convergence,
   reproducibility, a regression lock on the recorded benchmark prices,
   thread-count independence, antithetic correctness including a 40-seed
@@ -380,7 +380,7 @@ against an exact formula, put-call parity and 50-seed error studies),
 spread of results) and **efficient** (antithetic variates cut the variance
 up to 26x at half the cost). Around it sits a complete, secure,
 dependency-free platform with roles, a job queue and persistent history,
-covered by 30 automated tests running in CI on two operating systems.
+covered by 31 automated tests running in CI on two operating systems.
 
 ---
 

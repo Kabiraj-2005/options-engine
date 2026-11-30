@@ -2,7 +2,7 @@
 
 # options-engine
 
-### Ten million futures. One price.
+### Billions of futures. One price.
 
 A multithreaded **Monte Carlo options pricing engine** in C++, validated against
 the exact Black-Scholes formula, inside a complete web platform with a job
@@ -31,7 +31,7 @@ queue, sign-in, roles and dashboards.
 | 📏 **Honest** | every price comes with its standard error, 95% interval and delta, and the error bar matches the real spread of results |
 | 🪞 **Efficient** | antithetic variates cut variance up to **25.8x** at equal paths, and run in about half the time |
 | 🔐 **Secure** | scrypt-hashed passwords, server-side role checks, no shell anywhere near user input |
-| 🧪 **Tested** | 30 automated tests for the engine and the API, run in CI on Linux and macOS |
+| 🧪 **Tested** | 31 automated tests for the engine and the API, run in CI on Linux and macOS |
 | 📦 **Zero dependencies** | `g++` and `node`. Nothing to `npm install` |
 
 ## Quick start
@@ -42,7 +42,7 @@ You need **g++** (or clang) and **Node.js 18+**.
 git clone https://github.com/Kabiraj-2005/options-engine.git
 cd options-engine
 make            # builds ./pricer  (same as: g++ -std=c++17 -O2 -pthread src/pricer.cpp -o pricer)
-make test       # 30 tests, about 2 seconds
+make test       # 31 tests, about 2 seconds
 make run        # starts the platform (same as: node backend/server.js)
 ```
 
@@ -209,10 +209,10 @@ make test
 ✔ bad input prints usage and exits with code 1
 ✔ roles: risk cannot submit or cancel; only admin sees settings and users
 ✔ a running job can be cancelled; a finished one cannot
-  ... 30 tests, 0 failures
+  ... 31 tests, 0 failures
 ```
 
-17 engine tests (maths, statistics, regression, formats, input checking)
+18 engine tests (maths, statistics, thread split, regression, formats, input checking)
 and 13 API tests against a real server and engine (auth, roles, jobs,
 cancelling, persistence, path traversal). GitHub Actions builds with
 `-Werror` and runs them on Ubuntu and macOS on every push. Plan and results:

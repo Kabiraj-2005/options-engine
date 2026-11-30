@@ -182,3 +182,18 @@ test('negative and zero interest rates are allowed', function () {
     assert.ok(Number.isFinite(json([1, '--exact', '--r', -0.01]).price));
     assert.ok(Number.isFinite(json([1, '--exact', '--r', 0]).price));
 });
+
+test('paths split across threads as 2, 2, 2, 4 (n=10, 4 threads)', function () {
+    // Each thread gets n / threads paths and the last thread also takes the
+    // remainder, with seed base + t. So the 4-thread price must equal the
+    // path-weighted average of 1-thread runs with those seeds and counts.
+    // A 3, 3, 2, 2 split would give a different number.
+    const c = ['--S', 100, '--K', 100, '--T', 1, '--r', 0.05, '--v', 0.2];
+    const whole = json([4, '--json', '--seed', 7, '--paths', 10, ...c]).price;
+    const parts = [[7, 2], [8, 2], [9, 2], [10, 4]];
+    let weighted = 0;
+    parts.forEach(function (p) {
+        weighted += p[1] * json([1, '--json', '--seed', p[0], '--paths', p[1], ...c]).price;
+    });
+    assert.ok(Math.abs(whole - weighted / 10) < 1e-5, whole + ' vs ' + weighted / 10);
+});

@@ -181,7 +181,7 @@ Priority: **M** = must, **S** = should.
 | NFR-9 | Reliability | A crash during a save shall never leave a corrupt data file; an unreadable file shall be kept aside, not overwritten. | write-then-rename |
 | NFR-10 | Reliability | One bad request or a failed engine run shall not stop the server. | job marked failed, server continues |
 | NFR-11 | Portability | The system shall build and pass its tests on Linux (GCC) and macOS (Clang). | CI on both |
-| NFR-12 | Maintainability | No third-party dependencies; every change shall be tested automatically. | 30 tests in CI |
+| NFR-12 | Maintainability | No third-party dependencies; every change shall be tested automatically. | 31 tests in CI |
 | NFR-13 | Usability | Every error shown to the user shall say what is wrong and how to fix it. | form and API messages |
 
 ---

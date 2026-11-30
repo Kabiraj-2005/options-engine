@@ -8,7 +8,7 @@ How options-engine is tested, what each test checks, and the results.
 
 - [Running the tests](#running-the-tests)
 - [Strategy](#strategy)
-- [Engine tests (17)](#engine-tests-17)
+- [Engine tests (18)](#engine-tests-18)
 - [Backend tests (13)](#backend-tests-13)
 - [Statistical validation](#statistical-validation)
 - [Manual and browser testing](#manual-and-browser-testing)
@@ -62,7 +62,7 @@ The test levels:
 | Statistical | error falls like 1/√n; reported error matches real spread | engine tests, `scripts/convergence.sh` |
 | Regression | default prices unchanged since 4 Nov 2026 | engine tests |
 
-## Engine tests (17)
+## Engine tests (18)
 
 | # | Test | Checks |
 |---|---|---|
@@ -83,6 +83,7 @@ The test levels:
 | E15 | human report | every line of the normal output is there |
 | E16 | bad input | 17 bad command lines (`0`, `-1`, `abc`, `8abc`, `nan`, `inf`, `0.25abc`, missing values, unknown options, a number too big) all print usage to stderr, nothing to stdout, and exit with code 1 |
 | E17 | interest rates | zero and negative rates are allowed |
+| E18 | thread split | n=10 on 4 threads is split 2, 2, 2, 4 (the last thread takes the remainder): the 4-thread price equals the path-weighted average of 1-thread runs with seeds 7, 8, 9, 10 and 2, 2, 2, 4 paths |
 
 ## Backend tests (13)
 
@@ -149,7 +150,7 @@ request, on both **Ubuntu (GCC)** and **macOS (Clang)**:
 1. build the engine with `-Wall -Wextra -Werror` (any compiler warning
    fails the build),
 2. run a smoke test of the human-readable output,
-3. run all 30 tests.
+3. run all 31 tests.
 
 ## Latest result
 

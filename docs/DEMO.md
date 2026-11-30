@@ -10,7 +10,7 @@ type, what the audience should see, and what to say. Times are cumulative.
 ```bash
 git pull
 make                       # build the engine
-make test                  # 30 tests; should end with "pass 30, fail 0"
+make test                  # 31 tests; should end with "pass 31, fail 0"
 node backend/server.js     # leave this terminal open
 ```
 
@@ -148,7 +148,7 @@ password data).
 
 **Say:**
 
-> 30 automated tests: the maths against Black-Scholes and put-call parity,
+> 31 automated tests: the maths against Black-Scholes and put-call parity,
 > the statistics (error falls like 1/√n, and the antithetic error bar is
 > honest), every bad input, and the whole API including roles,
 > cancelling and path tricks. They run on Linux and macOS on every push.
