@@ -28,7 +28,7 @@ window.OE = (function () {
     pollMs: 900,
     // nsPerPath is per thread, chosen so the estimate for 10M paths on 4
     // threads matches the official HP Pavilion median (234.451 ms).
-    engine: { threads: 4, nsPerPath: 94, maxPaths: 100000000 },
+    engine: { threads: 4, nsPerPath: 94, maxPaths: 1000000000 },
     // Antithetic variates draw one random normal per PAIR of paths. On the
     // MacBook (development machine, 10M paths) that made a run take about
     // 0.53x as long; not yet measured on the Pavilion, so only an estimate.
